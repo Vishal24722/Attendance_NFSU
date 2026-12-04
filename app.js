@@ -117,13 +117,19 @@ let currentHardwareId = null;
 let pendingToken = null; // Stores { sid, w, h } if student needs to pick roll first
 let activeTab = "scan";
 
-document.addEventListener("DOMContentLoaded", () => {
-  initRosterDropdown();
-  initDeviceFingerprint();
-  loadSavedProfile();
-  checkForUrlTokens();
+function initApp() {
   setupEventListeners();
-});
+  try { initRosterDropdown(); } catch (e) { console.error("Roster init error:", e); }
+  try { initDeviceFingerprint(); } catch (e) { console.error("Fingerprint init error:", e); }
+  try { loadSavedProfile(); } catch (e) { console.error("Profile init error:", e); }
+  try { checkForUrlTokens(); } catch (e) { console.error("Token check error:", e); }
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initApp);
+} else {
+  initApp();
+}
 
 function initRosterDropdown() {
   inputRoll.innerHTML = '<option value="">Select your roll number...</option>';
