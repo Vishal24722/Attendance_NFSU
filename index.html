@@ -71,6 +71,16 @@
       </form>
     </div>
 
+    <!-- Portal Mode Switcher (Scan QR vs My Attendance Report) -->
+    <div class="grid grid-cols-2 gap-1.5 bg-[#151B28] border border-[#263248] p-1 rounded-xl mb-4">
+      <button id="tabScanBtn" type="button" class="py-2 px-3 rounded-lg text-xs font-semibold transition bg-blue-600 text-white shadow-sm">
+        Scan QR
+      </button>
+      <button id="tabReportBtn" type="button" class="py-2 px-3 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-slate-200">
+        My Report
+      </button>
+    </div>
+
     <!-- Scanner / Action Box -->
     <div id="actionContainer" class="flex-1 flex flex-col justify-center">
       
@@ -134,9 +144,14 @@
           </div>
         </div>
 
-        <button id="scanAgainBtn" class="text-xs text-slate-400 hover:text-slate-200">
-          Done
-        </button>
+        <div class="flex flex-col space-y-2">
+          <button id="viewReportAfterScanBtn" type="button" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2 rounded-lg text-xs transition">
+            View My Attendance Report
+          </button>
+          <button id="scanAgainBtn" class="text-xs text-slate-400 hover:text-slate-200 py-1">
+            Done
+          </button>
+        </div>
       </div>
 
       <!-- State 4: Error Banner -->
@@ -154,6 +169,84 @@
         <button id="retryBtn" class="w-full bg-[#1C2436] hover:bg-[#263248] text-slate-200 font-medium py-2 rounded-lg text-xs transition">
           Retry Scan
         </button>
+      </div>
+
+    </div>
+
+    <!-- Attendance Report Container (Hidden by default) -->
+    <div id="reportContainer" class="hidden flex-1 flex flex-col space-y-3">
+      
+      <!-- Loading State -->
+      <div id="reportLoading" class="hidden bg-[#151B28] border border-[#263248] rounded-xl p-8 text-center">
+        <div class="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+        <p class="text-xs font-medium text-slate-300">Fetching live subject attendance from Google Sheets...</p>
+      </div>
+
+      <!-- Prompt if Roll Number not yet selected -->
+      <div id="reportNoRoll" class="hidden bg-[#151B28] border border-[#263248] rounded-xl p-6 text-center">
+        <p class="text-sm font-semibold text-slate-200 mb-1">Select Your Roll Number</p>
+        <p class="text-xs text-slate-400">Choose your roll number in the Student Profile box above and tap Save Details to load your live attendance report.</p>
+      </div>
+
+      <!-- Report Error -->
+      <div id="reportError" class="hidden bg-[#450A0A]/40 border border-rose-500/40 rounded-xl p-5 text-center">
+        <p id="reportErrorText" class="text-xs text-rose-300 mb-3">Could not load attendance report.</p>
+        <button id="retryReportBtn" type="button" class="bg-[#1C2436] hover:bg-[#263248] text-slate-200 font-medium py-2 px-4 rounded-lg text-xs transition">
+          Retry
+        </button>
+      </div>
+
+      <!-- Report Content -->
+      <div id="reportContent" class="hidden space-y-3">
+        
+        <!-- Overall Summary Card -->
+        <div class="bg-[#151B28] border border-[#263248] rounded-xl p-4 shadow-sm">
+          <div class="flex items-start justify-between mb-3">
+            <div>
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Overall Attendance</span>
+              <div class="flex items-baseline space-x-2 mt-1">
+                <span id="overallPercent" class="text-3xl font-bold text-emerald-400">--%</span>
+                <span id="overallStatusBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  Good Standing
+                </span>
+              </div>
+            </div>
+            <button id="refreshReportBtn" type="button" class="text-xs bg-[#1C2436] hover:bg-[#263248] text-slate-300 border border-[#263248] px-2.5 py-1.5 rounded-lg transition flex items-center space-x-1">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 mb-3">
+            <div class="bg-[#0B0F17] border border-[#263248] rounded-lg p-2.5 text-center">
+              <p class="text-[10px] text-slate-400 uppercase font-semibold">Present</p>
+              <p id="overallPresent" class="text-base font-bold text-emerald-400">0</p>
+            </div>
+            <div class="bg-[#0B0F17] border border-[#263248] rounded-lg p-2.5 text-center">
+              <p class="text-[10px] text-slate-400 uppercase font-semibold">Absent</p>
+              <p id="overallAbsent" class="text-base font-bold text-rose-400">0</p>
+            </div>
+            <div class="bg-[#0B0F17] border border-[#263248] rounded-lg p-2.5 text-center">
+              <p class="text-[10px] text-slate-400 uppercase font-semibold">Total</p>
+              <p id="overallTotal" class="text-base font-bold text-slate-100">0</p>
+            </div>
+          </div>
+
+          <p id="overallGuidance" class="text-[11px] text-slate-400"></p>
+          <p id="reportTimestamp" class="text-[10px] text-slate-500 mt-1">Live sync from Google Sheets</p>
+        </div>
+
+        <!-- Subject Breakdown -->
+        <div class="flex items-center justify-between px-0.5">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Subject Breakdown</span>
+          <span class="text-[10px] text-slate-500">Tap a subject for dates</span>
+        </div>
+
+        <div id="subjectReportList" class="space-y-2.5">
+          <!-- Subject cards rendered dynamically -->
+        </div>
       </div>
 
     </div>

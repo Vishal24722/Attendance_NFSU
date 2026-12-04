@@ -89,10 +89,33 @@ const errorTitle = document.getElementById("errorTitle");
 const errorMessage = document.getElementById("errorMessage");
 const retryBtn = document.getElementById("retryBtn");
 
+// Report & Tab Elements
+const tabScanBtn = document.getElementById("tabScanBtn");
+const tabReportBtn = document.getElementById("tabReportBtn");
+const actionContainer = document.getElementById("actionContainer");
+const reportContainer = document.getElementById("reportContainer");
+const reportLoading = document.getElementById("reportLoading");
+const reportNoRoll = document.getElementById("reportNoRoll");
+const reportError = document.getElementById("reportError");
+const reportErrorText = document.getElementById("reportErrorText");
+const retryReportBtn = document.getElementById("retryReportBtn");
+const viewReportAfterScanBtn = document.getElementById("viewReportAfterScanBtn");
+const reportContent = document.getElementById("reportContent");
+const overallPercent = document.getElementById("overallPercent");
+const overallStatusBadge = document.getElementById("overallStatusBadge");
+const overallPresent = document.getElementById("overallPresent");
+const overallAbsent = document.getElementById("overallAbsent");
+const overallTotal = document.getElementById("overallTotal");
+const overallGuidance = document.getElementById("overallGuidance");
+const reportTimestamp = document.getElementById("reportTimestamp");
+const refreshReportBtn = document.getElementById("refreshReportBtn");
+const subjectReportList = document.getElementById("subjectReportList");
+
 let html5QrScanner = null;
 let currentDeviceId = null;
 let currentHardwareId = null;
 let pendingToken = null; // Stores { sid, w, h } if student needs to pick roll first
+let activeTab = "scan";
 
 document.addEventListener("DOMContentLoaded", () => {
   initRosterDropdown();
@@ -263,6 +286,8 @@ function setupEventListeners() {
     if (pendingToken) {
       submitAttendancePayload(pendingToken.sid, pendingToken.w, pendingToken.h);
       pendingToken = null;
+    } else if (activeTab === "report") {
+      loadStudentReport();
     }
   });
 
@@ -272,17 +297,32 @@ function setupEventListeners() {
     scanAgainBtn.addEventListener("click", resetToScanner);
   }
   retryBtn.addEventListener("click", resetToScanner);
+
+  if (tabScanBtn && tabReportBtn) {
+    tabScanBtn.addEventListener("click", () => switchTab("scan"));
+    tabReportBtn.addEventListener("click", () => switchTab("report"));
+  }
+  if (refreshReportBtn) {
+    refreshReportBtn.addEventListener("click", () => loadStudentReport());
+  }
+  if (retryReportBtn) {
+    retryReportBtn.addEventListener("click", () => loadStudentReport());
+  }
+  if (viewReportAfterScanBtn) {
+    viewReportAfterScanBtn.addEventListener("click", () => switchTab("report"));
+  }
 }
 
 /**
  * Automatically handle URL when student scans QR code using phone camera
- * Supports: ?sid=...&w=...&h=...
+ * Supports: ?sid=...&w=...&h=... or ?tab=report
  */
 function checkForUrlTokens() {
   const params = new URLSearchParams(window.location.search);
   const sid = params.get("sid");
   const w = params.get("w");
   const h = params.get("h") || params.get("hash");
+  const tab = params.get("tab");
 
   if (sid && w && h) {
     window.history.replaceState({}, document.title, window.location.pathname);
@@ -311,6 +351,8 @@ function checkForUrlTokens() {
       profileForm.classList.remove("hidden");
       alert("Welcome! Please select your Roll Number once to register your phone.");
     }
+  } else if (tab === "report") {
+    switchTab("report");
   }
 }
 
@@ -479,4 +521,225 @@ function resetToScanner() {
   successBox.classList.add("hidden");
   errorBox.classList.add("hidden");
   scanModeBox.classList.remove("hidden");
+}
+
+// -------------------------------------------------------------
+// Live Multi-Subject Attendance Report
+// -------------------------------------------------------------
+
+function switchTab(tab) {
+  activeTab = tab;
+  if (tab === "report") {
+    stopCameraScanner();
+    actionContainer.classList.add("hidden");
+    reportContainer.classList.remove("hidden");
+
+    tabReportBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold transition bg-blue-600 text-white shadow-sm";
+    tabScanBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-slate-200";
+
+    loadStudentReport();
+  } else {
+    reportContainer.classList.add("hidden");
+    actionContainer.classList.remove("hidden");
+
+    tabScanBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold transition bg-blue-600 text-white shadow-sm";
+    tabReportBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-slate-200";
+  }
+}
+
+async function loadStudentReport() {
+  const savedRoll = localStorage.getItem("STUDENT_ROLL");
+  if (!savedRoll) {
+    reportLoading.classList.add("hidden");
+    reportError.classList.add("hidden");
+    reportContent.classList.add("hidden");
+    reportNoRoll.classList.remove("hidden");
+    profileDisplay.classList.add("hidden");
+    profileForm.classList.remove("hidden");
+    return;
+  }
+
+  reportNoRoll.classList.add("hidden");
+  reportError.classList.add("hidden");
+  reportContent.classList.add("hidden");
+  reportLoading.classList.remove("hidden");
+
+  try {
+    const rInt = parseInt(savedRoll, 10);
+    const rosterItem = ROSTER.find(s => s.roll === rInt);
+    const eno = rosterItem ? rosterItem.eno : ("40" + (rInt < 10 ? "0" + rInt : rInt));
+
+    const url = `${BACKEND_URL}?action=getStudentReport&rollNumber=${encodeURIComponent(rInt)}&eno=${encodeURIComponent(eno)}&_t=${Date.now()}`;
+    const response = await fetch(url, { method: "GET", redirect: "follow" });
+    const data = await response.json();
+
+    reportLoading.classList.add("hidden");
+
+    if (!data.success) {
+      reportErrorText.textContent = data.error || "Unable to fetch attendance report.";
+      reportError.classList.remove("hidden");
+      return;
+    }
+
+    renderStudentReport(data);
+    reportContent.classList.remove("hidden");
+  } catch (err) {
+    reportLoading.classList.add("hidden");
+    reportErrorText.textContent = "Network error while loading live attendance from Google Sheets. Please check connection and try again.";
+    reportError.classList.remove("hidden");
+  }
+}
+
+function getAttendanceGuidance(present, total) {
+  if (total === 0) return "No lectures conducted yet.";
+  const pct = Math.round((present / total) * 100);
+  if (pct < 75) {
+    const needed = Math.max(1, 3 * total - 4 * present);
+    return `Need to attend next ${needed} class${needed > 1 ? "es" : ""} consecutively to reach 75%`;
+  }
+  const canMiss = Math.floor((4 * present - 3 * total) / 3);
+  if (canMiss > 0) {
+    return `Safe • Can miss up to ${canMiss} class${canMiss > 1 ? "es" : ""} and stay ≥ 75%`;
+  }
+  return "On track at ≥ 75% • Do not miss the next lecture";
+}
+
+function renderStudentReport(data) {
+  const overall = data.overall || { presentCount: 0, absentCount: 0, totalClasses: 0, percentage: 100 };
+  const pct = overall.percentage;
+  const isGood = pct >= 75;
+
+  overallPercent.textContent = `${pct}%`;
+  overallPercent.className = `text-3xl font-bold ${isGood ? "text-emerald-400" : "text-amber-400"}`;
+
+  overallStatusBadge.textContent = overall.totalClasses === 0
+    ? "No Classes Yet"
+    : (isGood ? "Good Standing ≥ 75%" : "Below 75% Warning");
+  overallStatusBadge.className = isGood
+    ? "text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+    : "text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30";
+
+  overallPresent.textContent = overall.presentCount;
+  overallAbsent.textContent = overall.absentCount;
+  overallTotal.textContent = overall.totalClasses;
+
+  overallGuidance.textContent = getAttendanceGuidance(overall.presentCount, overall.totalClasses);
+  overallGuidance.className = `text-[11px] font-medium ${isGood ? "text-emerald-400/90" : "text-amber-400"}`;
+  reportTimestamp.textContent = `Live sync from Google Sheets • ${data.generatedAt || new Date().toLocaleTimeString()}`;
+
+  // Sync saved display name if updated on Google Sheet
+  if (data.student && data.student.name) {
+    displayName.textContent = data.student.name;
+    localStorage.setItem("STUDENT_NAME", data.student.name);
+  }
+
+  subjectReportList.innerHTML = "";
+  const subjects = data.subjects || [];
+
+  if (subjects.length === 0) {
+    const emptyEl = document.createElement("div");
+    emptyEl.className = "bg-[#151B28] border border-[#263248] rounded-xl p-5 text-center text-xs text-slate-400";
+    emptyEl.textContent = "No subject sheets found yet.";
+    subjectReportList.appendChild(emptyEl);
+    return;
+  }
+
+  subjects.forEach((subj) => {
+    const sPct = subj.percentage;
+    const sGood = sPct >= 75;
+
+    const card = document.createElement("div");
+    card.className = "bg-[#151B28] border border-[#263248] rounded-xl p-3.5 shadow-sm transition hover:border-slate-600 cursor-pointer";
+
+    // Header row
+    const topRow = document.createElement("div");
+    topRow.className = "flex items-center justify-between mb-2";
+
+    const leftInfo = document.createElement("div");
+    const title = document.createElement("h4");
+    title.className = "text-sm font-semibold text-slate-100";
+    title.textContent = subj.subject;
+
+    const counts = document.createElement("p");
+    counts.className = "text-[11px] text-slate-400";
+    counts.textContent = `${subj.presentCount} / ${subj.totalClasses} lectures attended (${subj.absentCount} absent)`;
+
+    leftInfo.appendChild(title);
+    leftInfo.appendChild(counts);
+
+    const pctBadge = document.createElement("span");
+    pctBadge.className = sGood
+      ? "text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+      : "text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30";
+    pctBadge.textContent = `${sPct}%`;
+
+    topRow.appendChild(leftInfo);
+    topRow.appendChild(pctBadge);
+    card.appendChild(topRow);
+
+    // Progress Bar
+    const barTrack = document.createElement("div");
+    barTrack.className = "w-full h-1.5 bg-[#0B0F17] rounded-full overflow-hidden mb-2";
+    const barFill = document.createElement("div");
+    barFill.className = `h-full rounded-full ${sGood ? "bg-emerald-500" : "bg-amber-500"}`;
+    barFill.style.width = `${Math.min(100, Math.max(0, sPct))}%`;
+    barTrack.appendChild(barFill);
+    card.appendChild(barTrack);
+
+    // Guidance + Expand Toggle Row
+    const metaRow = document.createElement("div");
+    metaRow.className = "flex items-center justify-between text-[11px]";
+
+    const guideText = document.createElement("span");
+    guideText.className = sGood ? "text-slate-400" : "text-amber-400";
+    guideText.textContent = getAttendanceGuidance(subj.presentCount, subj.totalClasses);
+
+    const toggleLabel = document.createElement("span");
+    toggleLabel.className = "text-blue-400 font-medium ml-2 shrink-0";
+    toggleLabel.textContent = subj.records && subj.records.length > 0 ? `Dates (${subj.records.length}) ▾` : "No dates";
+
+    metaRow.appendChild(guideText);
+    metaRow.appendChild(toggleLabel);
+    card.appendChild(metaRow);
+
+    // Expandable Date Log (hidden initially)
+    if (subj.records && subj.records.length > 0) {
+      const datesWrap = document.createElement("div");
+      datesWrap.className = "hidden mt-3 pt-3 border-t border-[#263248] grid grid-cols-2 gap-1.5";
+
+      // Show most recent dates first
+      const recentFirst = [...subj.records].reverse();
+      recentFirst.forEach((rec) => {
+        const pill = document.createElement("div");
+        const isP = rec.status === 1;
+        pill.className = isP
+          ? "flex items-center justify-between px-2.5 py-1.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-[11px]"
+          : "flex items-center justify-between px-2.5 py-1.5 rounded-md bg-rose-500/10 border border-rose-500/20 text-[11px]";
+
+        const dateSpan = document.createElement("span");
+        dateSpan.className = "text-slate-300 font-medium truncate mr-1";
+        dateSpan.textContent = rec.date;
+
+        const statSpan = document.createElement("span");
+        statSpan.className = isP ? "font-bold text-emerald-400" : "font-bold text-rose-400";
+        statSpan.textContent = isP ? "P" : "A";
+
+        pill.appendChild(dateSpan);
+        pill.appendChild(statSpan);
+        datesWrap.appendChild(pill);
+      });
+
+      card.appendChild(datesWrap);
+
+      card.addEventListener("click", () => {
+        const isHidden = datesWrap.classList.contains("hidden");
+        datesWrap.classList.toggle("hidden");
+        toggleLabel.textContent = isHidden
+          ? `Hide ▴`
+          : `Dates (${subj.records.length}) ▾`;
+      });
+    }
+
+    subjectReportList.appendChild(card);
+  });
 }
