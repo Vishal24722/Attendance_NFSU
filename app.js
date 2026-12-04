@@ -243,13 +243,14 @@ function loadSavedProfile() {
 
     if (editProfileBtn) {
       editProfileBtn.textContent = "🔒 Locked";
-      editProfileBtn.classList.add("text-slate-400");
+      editProfileBtn.className = "text-[11px] text-[#5C6078] bg-[#F4F5F8] border border-[#E2E4EC] px-2 py-0.5 rounded font-semibold";
     }
   } else {
     profileDisplay.classList.add("hidden");
     profileForm.classList.remove("hidden");
     if (editProfileBtn) {
       editProfileBtn.textContent = "Setup";
+      editProfileBtn.className = "text-xs text-[#322B6A] hover:text-[#251F52] font-semibold";
     }
   }
 }
@@ -534,16 +535,16 @@ function switchTab(tab) {
     actionContainer.classList.add("hidden");
     reportContainer.classList.remove("hidden");
 
-    tabReportBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold transition bg-blue-600 text-white shadow-sm";
-    tabScanBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-slate-200";
+    tabReportBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold transition bg-white text-[#322B6A] shadow-xs border border-[#D8DCE8]/70";
+    tabScanBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold transition text-[#5C6078] hover:text-[#322B6A]";
 
     loadStudentReport();
   } else {
     reportContainer.classList.add("hidden");
     actionContainer.classList.remove("hidden");
 
-    tabScanBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold transition bg-blue-600 text-white shadow-sm";
-    tabReportBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-slate-200";
+    tabScanBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold transition bg-white text-[#322B6A] shadow-xs border border-[#D8DCE8]/70";
+    tabReportBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold transition text-[#5C6078] hover:text-[#322B6A]";
   }
 }
 
@@ -638,7 +639,7 @@ function renderStudentReport(data) {
 
   if (subjects.length === 0) {
     const emptyEl = document.createElement("div");
-    emptyEl.className = "bg-[#151B28] border border-[#263248] rounded-xl p-5 text-center text-xs text-slate-400";
+    emptyEl.className = "bg-white border border-[#E2E4EC] rounded-xl p-5 text-center text-xs text-[#5C6078]";
     emptyEl.textContent = "No subject sheets found yet.";
     subjectReportList.appendChild(emptyEl);
     return;
@@ -651,7 +652,7 @@ function renderStudentReport(data) {
     const sGood = guidance.isGood;
 
     const card = document.createElement("div");
-    card.className = "bg-[#151B28] border border-[#263248] rounded-xl p-4 shadow-sm transition hover:border-slate-600 cursor-pointer";
+    card.className = `bg-white border border-[#E2E4EC] border-l-4 ${sGood ? "border-l-[#15803D]" : "border-l-[#C02222]"} rounded-xl p-4 shadow-[0_1px_3px_rgba(50,43,106,0.05)] transition hover:border-[#322B6A]/40 cursor-pointer`;
 
     // Header row: Subject name + Status badge + Big Percentage
     const topRow = document.createElement("div");
@@ -659,25 +660,25 @@ function renderStudentReport(data) {
 
     const leftInfo = document.createElement("div");
     const title = document.createElement("h4");
-    title.className = "text-sm font-semibold text-slate-100";
+    title.className = "text-sm font-bold text-[#181A2A]";
     title.textContent = subj.subject;
 
     const statusBadge = document.createElement("span");
     statusBadge.className = sGood
-      ? "inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-      : "inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30";
+      ? "inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]"
+      : "inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-[#FEE2E2] text-[#C02222] border border-[#FCA5A5]";
     statusBadge.textContent = guidance.badge;
 
     leftInfo.appendChild(title);
     leftInfo.appendChild(statusBadge);
 
     const rightPct = document.createElement("div");
-    rightPct.className = "text-right";
+    rightPct.className = "text-right tabular-nums";
     const pctNum = document.createElement("span");
-    pctNum.className = `text-2xl font-bold ${sGood ? "text-emerald-400" : "text-amber-400"}`;
+    pctNum.className = `text-2xl font-bold ${sGood ? "text-[#15803D]" : "text-[#C02222]"}`;
     pctNum.textContent = `${sPct}%`;
     const exactSub = document.createElement("p");
-    exactSub.className = "text-[10px] text-slate-500";
+    exactSub.className = "text-[10px] text-[#5C6078]";
     exactSub.textContent = subj.totalClasses > 0 ? `${exactPct.toFixed(1)}% exact` : "No data";
     rightPct.appendChild(pctNum);
     rightPct.appendChild(exactSub);
@@ -691,15 +692,15 @@ function renderStudentReport(data) {
     statsGrid.className = "grid grid-cols-3 gap-2 mb-3";
 
     const statItems = [
-      { label: "Present", val: subj.presentCount, cls: "text-emerald-400" },
-      { label: "Absent", val: subj.absentCount, cls: "text-rose-400" },
-      { label: "Conducted", val: subj.totalClasses, cls: "text-slate-100" }
+      { label: "Present", val: subj.presentCount, cls: "text-[#15803D]" },
+      { label: "Absent", val: subj.absentCount, cls: "text-[#C02222]" },
+      { label: "Conducted", val: subj.totalClasses, cls: "text-[#322B6A]" }
     ];
     statItems.forEach((st) => {
       const box = document.createElement("div");
-      box.className = "bg-[#0B0F17] border border-[#263248] rounded-lg py-2 px-1 text-center";
+      box.className = "bg-[#F8F9FC] border border-[#E2E4EC] rounded-lg py-2 px-1 text-center tabular-nums";
       const lbl = document.createElement("p");
-      lbl.className = "text-[10px] text-slate-400 uppercase font-semibold";
+      lbl.className = "text-[10px] text-[#5C6078] uppercase font-semibold";
       lbl.textContent = st.label;
       const num = document.createElement("p");
       num.className = `text-sm font-bold ${st.cls}`;
@@ -712,12 +713,12 @@ function renderStudentReport(data) {
 
     // Progress Bar with 80% threshold marker
     const barTrack = document.createElement("div");
-    barTrack.className = "relative w-full h-2 bg-[#0B0F17] rounded-full overflow-hidden mb-3 border border-[#263248]";
+    barTrack.className = "relative w-full h-2 bg-[#EAEBF2] rounded-full overflow-hidden mb-3";
     const barFill = document.createElement("div");
-    barFill.className = `h-full rounded-full ${sGood ? "bg-emerald-500" : "bg-amber-500"}`;
+    barFill.className = `h-full rounded-full ${sGood ? "bg-[#15803D]" : "bg-[#C02222]"}`;
     barFill.style.width = `${Math.min(100, Math.max(0, exactPct))}%`;
     const thresholdMarker = document.createElement("div");
-    thresholdMarker.className = "absolute top-0 bottom-0 w-0.5 bg-slate-200/70";
+    thresholdMarker.className = "absolute top-0 bottom-0 w-0.5 bg-[#322B6A]";
     thresholdMarker.style.left = "80%";
     thresholdMarker.title = "80% Minimum";
     barTrack.appendChild(barFill);
@@ -727,26 +728,26 @@ function renderStudentReport(data) {
     // Clear 80% Margin Guidance Box
     const guideBox = document.createElement("div");
     guideBox.className = sGood
-      ? "rounded-lg px-3 py-2 bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-medium text-emerald-300 mb-2.5"
-      : "rounded-lg px-3 py-2 bg-amber-500/10 border border-amber-500/25 text-[11px] font-medium text-amber-300 mb-2.5";
+      ? "rounded-lg px-3 py-2 bg-[#F0FDF4] border border-[#BBF7D0] text-[11px] font-semibold text-[#166534] mb-2.5"
+      : "rounded-lg px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] text-[11px] font-semibold text-[#991B1B] mb-2.5";
     guideBox.textContent = guidance.message;
     card.appendChild(guideBox);
 
     // Footer row: Expandable Date Log Toggle
     const metaRow = document.createElement("div");
-    metaRow.className = "flex items-center justify-between text-[11px] pt-1";
+    metaRow.className = "flex items-center justify-between text-[11px] pt-1 border-t border-[#F0F1F6]";
 
     const lastDateInfo = document.createElement("span");
-    lastDateInfo.className = "text-slate-400";
+    lastDateInfo.className = "text-[#5C6078]";
     if (subj.records && subj.records.length > 0) {
       const latest = subj.records[subj.records.length - 1];
-      lastDateInfo.textContent = `Last lecture: ${latest.date} (${latest.status === 1 ? "Present" : "Absent"})`;
+      lastDateInfo.textContent = `Last: ${latest.date} (${latest.status === 1 ? "Present" : "Absent"})`;
     } else {
       lastDateInfo.textContent = "No lectures recorded";
     }
 
     const toggleLabel = document.createElement("span");
-    toggleLabel.className = "text-blue-400 font-medium ml-2 shrink-0";
+    toggleLabel.className = "text-[#322B6A] font-semibold ml-2 shrink-0";
     toggleLabel.textContent = subj.records && subj.records.length > 0 ? `All Dates (${subj.records.length}) ▾` : "";
 
     metaRow.appendChild(lastDateInfo);
@@ -756,22 +757,22 @@ function renderStudentReport(data) {
     // Expandable Date Log (hidden initially)
     if (subj.records && subj.records.length > 0) {
       const datesWrap = document.createElement("div");
-      datesWrap.className = "hidden mt-3 pt-3 border-t border-[#263248] grid grid-cols-2 gap-1.5";
+      datesWrap.className = "hidden mt-3 pt-3 border-t border-[#E2E4EC] grid grid-cols-2 gap-1.5";
 
       const recentFirst = [...subj.records].reverse();
       recentFirst.forEach((rec) => {
         const pill = document.createElement("div");
         const isP = rec.status === 1;
         pill.className = isP
-          ? "flex items-center justify-between px-2.5 py-1.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-[11px]"
-          : "flex items-center justify-between px-2.5 py-1.5 rounded-md bg-rose-500/10 border border-rose-500/20 text-[11px]";
+          ? "flex items-center justify-between px-2.5 py-1.5 rounded-md bg-[#F0FDF4] border border-[#BBF7D0] text-[11px]"
+          : "flex items-center justify-between px-2.5 py-1.5 rounded-md bg-[#FEF2F2] border border-[#FECACA] text-[11px]";
 
         const dateSpan = document.createElement("span");
-        dateSpan.className = "text-slate-300 font-medium truncate mr-1";
+        dateSpan.className = "text-[#181A2A] font-medium truncate mr-1 tabular-nums";
         dateSpan.textContent = rec.date;
 
         const statSpan = document.createElement("span");
-        statSpan.className = isP ? "font-bold text-emerald-400" : "font-bold text-rose-400";
+        statSpan.className = isP ? "font-bold text-[#15803D]" : "font-bold text-[#C02222]";
         statSpan.textContent = isP ? "P" : "A";
 
         pill.appendChild(dateSpan);

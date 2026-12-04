@@ -1,14 +1,14 @@
 {
-  "name": "CR Attendance Portal",
-  "short_name": "Attendance",
+  "name": "NFSU Attendance Portal",
+  "short_name": "NFSU Attend",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#2563eb",
+  "background_color": "#F4F5F8",
+  "theme_color": "#322B6A",
   "icons": [
     {
-      "src": "icon-192.png",
-      "sizes": "192x192",
+      "src": "nfsu-logo.png",
+      "sizes": "152x148",
       "type": "image/png"
     }
   ]
