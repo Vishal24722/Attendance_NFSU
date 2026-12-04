@@ -101,12 +101,6 @@ const reportErrorText = document.getElementById("reportErrorText");
 const retryReportBtn = document.getElementById("retryReportBtn");
 const viewReportAfterScanBtn = document.getElementById("viewReportAfterScanBtn");
 const reportContent = document.getElementById("reportContent");
-const overallPercent = document.getElementById("overallPercent");
-const overallStatusBadge = document.getElementById("overallStatusBadge");
-const overallPresent = document.getElementById("overallPresent");
-const overallAbsent = document.getElementById("overallAbsent");
-const overallTotal = document.getElementById("overallTotal");
-const overallGuidance = document.getElementById("overallGuidance");
 const reportTimestamp = document.getElementById("reportTimestamp");
 const refreshReportBtn = document.getElementById("refreshReportBtn");
 const subjectReportList = document.getElementById("subjectReportList");
@@ -597,40 +591,40 @@ async function loadStudentReport() {
 }
 
 function getAttendanceGuidance(present, total) {
-  if (total === 0) return "No lectures conducted yet.";
-  const pct = Math.round((present / total) * 100);
-  if (pct < 75) {
-    const needed = Math.max(1, 3 * total - 4 * present);
-    return `Need to attend next ${needed} class${needed > 1 ? "es" : ""} consecutively to reach 75%`;
+  if (total === 0) {
+    return {
+      isGood: true,
+      badge: "No Classes",
+      message: "No lectures conducted yet."
+    };
   }
-  const canMiss = Math.floor((4 * present - 3 * total) / 3);
-  if (canMiss > 0) {
-    return `Safe • Can miss up to ${canMiss} class${canMiss > 1 ? "es" : ""} and stay ≥ 75%`;
+
+  // Exact check for minimum 80% criteria: present / total >= 0.80  <=>  5 * present >= 4 * total
+  if (5 * present >= 4 * total) {
+    const canMiss = Math.floor((5 * present - 4 * total) / 4);
+    if (canMiss > 0) {
+      return {
+        isGood: true,
+        badge: "Safe ≥ 80%",
+        message: `Can miss ${canMiss} class${canMiss > 1 ? "es" : ""} and stay at or above 80%`
+      };
+    }
+    return {
+      isGood: true,
+      badge: "Borderline 80%",
+      message: "Cannot miss the next class — right at the 80% minimum"
+    };
   }
-  return "On track at ≥ 75% • Do not miss the next lecture";
+
+  const needed = Math.max(1, 4 * total - 5 * present);
+  return {
+    isGood: false,
+    badge: "Below 80%",
+    message: `Need to attend next ${needed} class${needed > 1 ? "es" : ""} consecutively to reach 80%`
+  };
 }
 
 function renderStudentReport(data) {
-  const overall = data.overall || { presentCount: 0, absentCount: 0, totalClasses: 0, percentage: 100 };
-  const pct = overall.percentage;
-  const isGood = pct >= 75;
-
-  overallPercent.textContent = `${pct}%`;
-  overallPercent.className = `text-3xl font-bold ${isGood ? "text-emerald-400" : "text-amber-400"}`;
-
-  overallStatusBadge.textContent = overall.totalClasses === 0
-    ? "No Classes Yet"
-    : (isGood ? "Good Standing ≥ 75%" : "Below 75% Warning");
-  overallStatusBadge.className = isGood
-    ? "text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-    : "text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30";
-
-  overallPresent.textContent = overall.presentCount;
-  overallAbsent.textContent = overall.absentCount;
-  overallTotal.textContent = overall.totalClasses;
-
-  overallGuidance.textContent = getAttendanceGuidance(overall.presentCount, overall.totalClasses);
-  overallGuidance.className = `text-[11px] font-medium ${isGood ? "text-emerald-400/90" : "text-amber-400"}`;
   reportTimestamp.textContent = `Live sync from Google Sheets • ${data.generatedAt || new Date().toLocaleTimeString()}`;
 
   // Sync saved display name if updated on Google Sheet
@@ -651,60 +645,111 @@ function renderStudentReport(data) {
   }
 
   subjects.forEach((subj) => {
+    const exactPct = subj.totalClasses > 0 ? (subj.presentCount / subj.totalClasses) * 100 : 100;
     const sPct = subj.percentage;
-    const sGood = sPct >= 75;
+    const guidance = getAttendanceGuidance(subj.presentCount, subj.totalClasses);
+    const sGood = guidance.isGood;
 
     const card = document.createElement("div");
-    card.className = "bg-[#151B28] border border-[#263248] rounded-xl p-3.5 shadow-sm transition hover:border-slate-600 cursor-pointer";
+    card.className = "bg-[#151B28] border border-[#263248] rounded-xl p-4 shadow-sm transition hover:border-slate-600 cursor-pointer";
 
-    // Header row
+    // Header row: Subject name + Status badge + Big Percentage
     const topRow = document.createElement("div");
-    topRow.className = "flex items-center justify-between mb-2";
+    topRow.className = "flex items-start justify-between mb-3";
 
     const leftInfo = document.createElement("div");
     const title = document.createElement("h4");
     title.className = "text-sm font-semibold text-slate-100";
     title.textContent = subj.subject;
 
-    const counts = document.createElement("p");
-    counts.className = "text-[11px] text-slate-400";
-    counts.textContent = `${subj.presentCount} / ${subj.totalClasses} lectures attended (${subj.absentCount} absent)`;
+    const statusBadge = document.createElement("span");
+    statusBadge.className = sGood
+      ? "inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+      : "inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30";
+    statusBadge.textContent = guidance.badge;
 
     leftInfo.appendChild(title);
-    leftInfo.appendChild(counts);
+    leftInfo.appendChild(statusBadge);
 
-    const pctBadge = document.createElement("span");
-    pctBadge.className = sGood
-      ? "text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-      : "text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30";
-    pctBadge.textContent = `${sPct}%`;
+    const rightPct = document.createElement("div");
+    rightPct.className = "text-right";
+    const pctNum = document.createElement("span");
+    pctNum.className = `text-2xl font-bold ${sGood ? "text-emerald-400" : "text-amber-400"}`;
+    pctNum.textContent = `${sPct}%`;
+    const exactSub = document.createElement("p");
+    exactSub.className = "text-[10px] text-slate-500";
+    exactSub.textContent = subj.totalClasses > 0 ? `${exactPct.toFixed(1)}% exact` : "No data";
+    rightPct.appendChild(pctNum);
+    rightPct.appendChild(exactSub);
 
     topRow.appendChild(leftInfo);
-    topRow.appendChild(pctBadge);
+    topRow.appendChild(rightPct);
     card.appendChild(topRow);
 
-    // Progress Bar
+    // 3-Column Detailed Counts Grid (Present / Absent / Conducted)
+    const statsGrid = document.createElement("div");
+    statsGrid.className = "grid grid-cols-3 gap-2 mb-3";
+
+    const statItems = [
+      { label: "Present", val: subj.presentCount, cls: "text-emerald-400" },
+      { label: "Absent", val: subj.absentCount, cls: "text-rose-400" },
+      { label: "Conducted", val: subj.totalClasses, cls: "text-slate-100" }
+    ];
+    statItems.forEach((st) => {
+      const box = document.createElement("div");
+      box.className = "bg-[#0B0F17] border border-[#263248] rounded-lg py-2 px-1 text-center";
+      const lbl = document.createElement("p");
+      lbl.className = "text-[10px] text-slate-400 uppercase font-semibold";
+      lbl.textContent = st.label;
+      const num = document.createElement("p");
+      num.className = `text-sm font-bold ${st.cls}`;
+      num.textContent = st.val;
+      box.appendChild(lbl);
+      box.appendChild(num);
+      statsGrid.appendChild(box);
+    });
+    card.appendChild(statsGrid);
+
+    // Progress Bar with 80% threshold marker
     const barTrack = document.createElement("div");
-    barTrack.className = "w-full h-1.5 bg-[#0B0F17] rounded-full overflow-hidden mb-2";
+    barTrack.className = "relative w-full h-2 bg-[#0B0F17] rounded-full overflow-hidden mb-3 border border-[#263248]";
     const barFill = document.createElement("div");
     barFill.className = `h-full rounded-full ${sGood ? "bg-emerald-500" : "bg-amber-500"}`;
-    barFill.style.width = `${Math.min(100, Math.max(0, sPct))}%`;
+    barFill.style.width = `${Math.min(100, Math.max(0, exactPct))}%`;
+    const thresholdMarker = document.createElement("div");
+    thresholdMarker.className = "absolute top-0 bottom-0 w-0.5 bg-slate-200/70";
+    thresholdMarker.style.left = "80%";
+    thresholdMarker.title = "80% Minimum";
     barTrack.appendChild(barFill);
+    barTrack.appendChild(thresholdMarker);
     card.appendChild(barTrack);
 
-    // Guidance + Expand Toggle Row
-    const metaRow = document.createElement("div");
-    metaRow.className = "flex items-center justify-between text-[11px]";
+    // Clear 80% Margin Guidance Box
+    const guideBox = document.createElement("div");
+    guideBox.className = sGood
+      ? "rounded-lg px-3 py-2 bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-medium text-emerald-300 mb-2.5"
+      : "rounded-lg px-3 py-2 bg-amber-500/10 border border-amber-500/25 text-[11px] font-medium text-amber-300 mb-2.5";
+    guideBox.textContent = guidance.message;
+    card.appendChild(guideBox);
 
-    const guideText = document.createElement("span");
-    guideText.className = sGood ? "text-slate-400" : "text-amber-400";
-    guideText.textContent = getAttendanceGuidance(subj.presentCount, subj.totalClasses);
+    // Footer row: Expandable Date Log Toggle
+    const metaRow = document.createElement("div");
+    metaRow.className = "flex items-center justify-between text-[11px] pt-1";
+
+    const lastDateInfo = document.createElement("span");
+    lastDateInfo.className = "text-slate-400";
+    if (subj.records && subj.records.length > 0) {
+      const latest = subj.records[subj.records.length - 1];
+      lastDateInfo.textContent = `Last lecture: ${latest.date} (${latest.status === 1 ? "Present" : "Absent"})`;
+    } else {
+      lastDateInfo.textContent = "No lectures recorded";
+    }
 
     const toggleLabel = document.createElement("span");
     toggleLabel.className = "text-blue-400 font-medium ml-2 shrink-0";
-    toggleLabel.textContent = subj.records && subj.records.length > 0 ? `Dates (${subj.records.length}) ▾` : "No dates";
+    toggleLabel.textContent = subj.records && subj.records.length > 0 ? `All Dates (${subj.records.length}) ▾` : "";
 
-    metaRow.appendChild(guideText);
+    metaRow.appendChild(lastDateInfo);
     metaRow.appendChild(toggleLabel);
     card.appendChild(metaRow);
 
@@ -713,7 +758,6 @@ function renderStudentReport(data) {
       const datesWrap = document.createElement("div");
       datesWrap.className = "hidden mt-3 pt-3 border-t border-[#263248] grid grid-cols-2 gap-1.5";
 
-      // Show most recent dates first
       const recentFirst = [...subj.records].reverse();
       recentFirst.forEach((rec) => {
         const pill = document.createElement("div");
@@ -741,8 +785,8 @@ function renderStudentReport(data) {
         const isHidden = datesWrap.classList.contains("hidden");
         datesWrap.classList.toggle("hidden");
         toggleLabel.textContent = isHidden
-          ? `Hide ▴`
-          : `Dates (${subj.records.length}) ▾`;
+          ? `Hide Dates ▴`
+          : `All Dates (${subj.records.length}) ▾`;
       });
     }
 
