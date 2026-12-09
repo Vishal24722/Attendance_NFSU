@@ -470,6 +470,41 @@ async function submitPinAttendance(pin) {
   }, null);
 }
 
+function getStudentLocation() {
+  return new Promise((resolve) => {
+    if (!navigator || !navigator.geolocation) {
+      resolve({ locationStatus: "unavailable" });
+      return;
+    }
+    let settled = false;
+    const done = (val) => {
+      if (!settled) {
+        settled = true;
+        resolve(val);
+      }
+    };
+    const timer = setTimeout(() => done({ locationStatus: "timeout" }), 4500);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        clearTimeout(timer);
+        done({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: Math.round(pos.coords.accuracy || 0),
+          locationStatus: "ok"
+        });
+      },
+      (err) => {
+        clearTimeout(timer);
+        done({
+          locationStatus: err && err.code === 1 ? "denied" : "unavailable"
+        });
+      },
+      { enableHighAccuracy: true, timeout: 4000, maximumAge: 10000 }
+    );
+  });
+}
+
 async function sendMarkAttendanceRequest(extraFields, fallbackSessionId) {
   const roll = localStorage.getItem("STUDENT_ROLL");
   const name = localStorage.getItem("STUDENT_NAME") || `Roll ${roll}`;
@@ -481,13 +516,15 @@ async function sendMarkAttendanceRequest(extraFields, fallbackSessionId) {
 
   showProcessing();
 
+  const loc = await getStudentLocation();
+
   const payload = Object.assign({
     action: "markAttendance",
     rollNumber: roll,
     studentName: name,
     deviceId: currentDeviceId,
     hardwareId: currentHardwareId
-  }, extraFields);
+  }, loc, extraFields);
 
   try {
     const response = await fetch(BACKEND_URL, {
