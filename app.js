@@ -360,22 +360,9 @@ function checkForUrlTokens() {
   if (sid && w && h) {
     window.history.replaceState({}, document.title, window.location.pathname);
     const savedRoll = localStorage.getItem("STUDENT_ROLL");
-    const completedRoll = localStorage.getItem("ATTENDANCE_COMPLETED_" + sid) || sessionStorage.getItem("ATTENDANCE_COMPLETED_" + sid);
-
-    if (completedRoll) {
-      const savedName = localStorage.getItem("STUDENT_NAME") || `Roll #${completedRoll}`;
-      showSuccess({
-        rollNumber: completedRoll,
-        studentName: savedName,
-        sessionId: sid,
-        subject: "Active Lecture",
-        timestamp: "Already Recorded ✓"
-      });
-      return;
-    }
 
     if (savedRoll) {
-      // Student already set up: Instant 1-tap submission!
+      // Student already set up: Submit to server (server enforces single-device lock & reflects CR removals)
       submitAttendancePayload(sid, w, h);
     } else {
       // First time: Prompt to select roll number
@@ -579,11 +566,11 @@ function showSuccess(data) {
   successSubject.textContent = data.subject || "Active Lecture";
   successTime.textContent = data.timestamp || new Date().toLocaleTimeString();
 
-  // Prevent rescanning: Hide or lock the scan-again button for this session
+  // Keep Done button active so if the CR removes attendance and asks student to re-mark, they can
   if (scanAgainBtn) {
-    scanAgainBtn.textContent = "Attendance Recorded ✓";
-    scanAgainBtn.disabled = true;
-    scanAgainBtn.classList.add("opacity-50", "pointer-events-none");
+    scanAgainBtn.textContent = "Back to Scanner / PIN";
+    scanAgainBtn.disabled = false;
+    scanAgainBtn.classList.remove("opacity-50", "pointer-events-none");
   }
 }
 
