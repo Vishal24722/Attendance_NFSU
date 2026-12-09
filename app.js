@@ -492,6 +492,32 @@ function getStudentLocation() {
   });
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithRetry(url, options, maxRetries = 2) {
+  let lastErr;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await fetch(url, options);
+      const text = await response.text();
+      // Only parse valid JSON (Google busy/throttle responses return HTML or 429/503)
+      if (!response.ok && response.status !== 400) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return JSON.parse(text);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxRetries) {
+        const backoffMs = 700 * (attempt + 1) + Math.floor(Math.random() * 500);
+        await sleep(backoffMs);
+      }
+    }
+  }
+  throw lastErr;
+}
+
 async function sendMarkAttendanceRequest(extraFields, fallbackSessionId) {
   const roll = localStorage.getItem("STUDENT_ROLL");
   const name = localStorage.getItem("STUDENT_NAME") || `Roll ${roll}`;
@@ -503,7 +529,9 @@ async function sendMarkAttendanceRequest(extraFields, fallbackSessionId) {
 
   showProcessing();
 
-  const loc = await getStudentLocation();
+  // Random sub-second jitter (0-1200ms) smooths simultaneous 46-student bursts
+  const jitterPromise = sleep(Math.floor(Math.random() * 1200));
+  const [loc] = await Promise.all([getStudentLocation(), jitterPromise]);
 
   const payload = Object.assign({
     action: "markAttendance",
@@ -514,13 +542,11 @@ async function sendMarkAttendanceRequest(extraFields, fallbackSessionId) {
   }, loc, extraFields);
 
   try {
-    const response = await fetch(BACKEND_URL, {
+    const result = await fetchWithRetry(BACKEND_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload)
-    });
-
-    const result = await response.json();
+    }, 2);
 
     if (result.success) {
       if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
@@ -535,7 +561,7 @@ async function sendMarkAttendanceRequest(extraFields, fallbackSessionId) {
       );
     }
   } catch (err) {
-    showError("Connection Failed", "Unable to reach server. Please check internet connection.");
+    showError("Connection Failed", "Server is busy or unreachable. Please tap Retry.");
   }
 }
 
