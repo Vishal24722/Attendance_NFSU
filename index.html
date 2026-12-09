@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#322B6A">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
-  <link rel="stylesheet" href="style.css?v=20261205_4">
+  <link rel="stylesheet" href="style.css?v=20261210_1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -92,18 +92,34 @@
     <!-- Scanner / Action Box -->
     <div id="actionContainer" class="flex-1 flex flex-col justify-center">
       
-      <!-- Scan View -->
-      <div id="scanModeBox" class="bg-white border border-[#E2E4EC] rounded-xl p-6 text-center shadow-[0_1px_3px_rgba(50,43,106,0.05)]">
-        <div class="w-12 h-12 mx-auto mb-3 rounded-xl bg-[#FAF6ED] border border-[#CDAD68]/60 flex items-center justify-center text-[#322B6A]">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
-          </svg>
+      <!-- Scan / Class PIN View -->
+      <div id="scanModeBox" class="bg-white border border-[#E2E4EC] rounded-xl p-5 text-center shadow-[0_1px_3px_rgba(50,43,106,0.05)]">
+        <!-- 4-Digit Class PIN Entry -->
+        <div class="bg-[#FAF6ED] border border-[#CDAD68]/70 rounded-xl p-4 mb-4">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-[#7A5E21] mb-1">Enter 4-Digit Class PIN</p>
+          <p class="text-[11px] text-[#5C6078] mb-3">Type the live PIN shown below the QR on the board</p>
+
+          <form id="pinForm" class="flex flex-col space-y-2.5">
+            <input
+              id="pinInput"
+              type="tel"
+              inputmode="numeric"
+              maxlength="4"
+              autocomplete="one-time-code"
+              placeholder="• • • •"
+              class="w-full bg-white border border-[#CDAD68] rounded-lg py-2.5 px-3 text-center text-2xl font-bold tracking-[0.45em] text-[#322B6A] tabular-nums focus:outline-none focus:border-[#322B6A]"
+            />
+            <button id="submitPinBtn" type="submit" class="w-full bg-[#322B6A] hover:bg-[#251F52] text-white font-semibold py-2.5 px-4 rounded-lg text-xs transition shadow-xs">
+              Mark Attendance via PIN
+            </button>
+          </form>
         </div>
-        
-        <h3 class="text-base font-bold text-[#181A2A] mb-1">Scan Live QR Code</h3>
-        <p class="text-xs text-[#5C6078] mb-5 max-w-xs mx-auto leading-relaxed">
-          Align your camera with the active lecture QR code displayed on the screen.
-        </p>
+
+        <div class="flex items-center my-3">
+          <div class="flex-1 h-px bg-[#E2E4EC]"></div>
+          <span class="px-3 text-[10px] font-bold uppercase tracking-wider text-[#7B8098]">Or Scan QR Code</span>
+          <div class="flex-1 h-px bg-[#E2E4EC]"></div>
+        </div>
 
         <!-- QR Camera Viewport -->
         <div id="reader-wrapper" class="hidden mb-4 relative rounded-lg overflow-hidden border-2 border-[#322B6A]">
@@ -111,11 +127,14 @@
           <div class="scanner-laser"></div>
         </div>
 
-        <button id="startScanBtn" class="w-full bg-[#322B6A] hover:bg-[#251F52] text-white font-semibold py-2.5 px-4 rounded-lg text-xs transition flex items-center justify-center space-x-2 shadow-xs">
-          <span>Open Scanner</span>
+        <button id="startScanBtn" type="button" class="w-full bg-[#F4F5F8] hover:bg-[#E7E9F1] text-[#322B6A] border border-[#D5D8E4] font-semibold py-2.5 px-4 rounded-lg text-xs transition flex items-center justify-center space-x-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+          </svg>
+          <span>Open QR Scanner</span>
         </button>
 
-        <button id="stopScanBtn" class="hidden w-full mt-2 bg-[#F4F5F8] hover:bg-[#E7E9F1] text-[#322B6A] border border-[#D5D8E4] font-semibold py-2 rounded-lg text-xs transition">
+        <button id="stopScanBtn" type="button" class="hidden w-full mt-2 bg-[#F4F5F8] hover:bg-[#E7E9F1] text-[#322B6A] border border-[#D5D8E4] font-semibold py-2 rounded-lg text-xs transition">
           Close Scanner
         </button>
       </div>
@@ -243,6 +262,6 @@
 
   </main>
 
-  <script src="app.js?v=20261205_4"></script>
+  <script src="app.js?v=20261210_1"></script>
 </body>
 </html>

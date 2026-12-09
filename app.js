@@ -72,6 +72,8 @@ const displayFullId = document.getElementById("displayFullId");
 const deviceSummary = document.getElementById("deviceSummary");
 
 const scanModeBox = document.getElementById("scanModeBox");
+const pinForm = document.getElementById("pinForm");
+const pinInput = document.getElementById("pinInput");
 const readerWrapper = document.getElementById("reader-wrapper");
 const startScanBtn = document.getElementById("startScanBtn");
 const stopScanBtn = document.getElementById("stopScanBtn");
@@ -109,6 +111,7 @@ let html5QrScanner = null;
 let currentDeviceId = null;
 let currentHardwareId = null;
 let pendingToken = null; // Stores { sid, w, h } if student needs to pick roll first
+let pendingPin = null;   // Stores 4-digit PIN if student needs to pick roll first
 let activeTab = "scan";
 
 function initApp() {
@@ -283,14 +286,43 @@ function setupEventListeners() {
     localStorage.setItem("STUDENT_NAME", finalName);
     loadSavedProfile();
 
-    // If student just scanned a projector QR code and had to fill profile first, submit now!
+    // If student just scanned a projector QR code or entered PIN and had to fill profile first, submit now!
     if (pendingToken) {
       submitAttendancePayload(pendingToken.sid, pendingToken.w, pendingToken.h);
       pendingToken = null;
+    } else if (pendingPin) {
+      submitPinAttendance(pendingPin);
+      pendingPin = null;
     } else if (activeTab === "report") {
       loadStudentReport();
     }
   });
+
+  if (pinInput) {
+    pinInput.addEventListener("input", () => {
+      pinInput.value = pinInput.value.replace(/\D/g, "").slice(0, 4);
+    });
+  }
+
+  if (pinForm) {
+    pinForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const pin = pinInput ? pinInput.value.replace(/\D/g, "") : "";
+      if (pin.length !== 4) {
+        alert("Please enter the 4-digit Class PIN shown on the board.");
+        return;
+      }
+      const savedRoll = localStorage.getItem("STUDENT_ROLL");
+      if (!savedRoll) {
+        pendingPin = pin;
+        profileDisplay.classList.add("hidden");
+        profileForm.classList.remove("hidden");
+        alert("Welcome! Please select your Roll Number once to register your phone.");
+        return;
+      }
+      submitPinAttendance(pin);
+    });
+  }
 
   startScanBtn.addEventListener("click", startCameraScanner);
   stopScanBtn.addEventListener("click", stopCameraScanner);
@@ -316,11 +348,11 @@ function setupEventListeners() {
 
 /**
  * Automatically handle URL when student scans QR code using phone camera
- * Supports: ?sid=...&w=...&h=... or ?tab=report
+ * Supports: ?sid=...&w=...&h=... or ?s=...&w=...&h=... or ?tab=report
  */
 function checkForUrlTokens() {
   const params = new URLSearchParams(window.location.search);
-  const sid = params.get("sid");
+  const sid = params.get("sid") || params.get("s");
   const w = params.get("w");
   const h = params.get("h") || params.get("hash");
   const tab = params.get("tab");
@@ -401,14 +433,14 @@ function onQrCodeScanned(decodedText) {
   stopCameraScanner();
   try {
     let sid, w, h;
-    if (decodedText.includes("sid=")) {
+    if (decodedText.includes("sid=") || decodedText.includes("s=")) {
       const url = new URL(decodedText);
-      sid = url.searchParams.get("sid");
+      sid = url.searchParams.get("sid") || url.searchParams.get("s");
       w = url.searchParams.get("w");
       h = url.searchParams.get("h") || url.searchParams.get("hash");
     } else if (decodedText.startsWith("{")) {
       const obj = JSON.parse(decodedText);
-      sid = obj.sid;
+      sid = obj.sid || obj.s;
       w = obj.w;
       h = obj.h || obj.hash;
     }
@@ -425,6 +457,20 @@ function onQrCodeScanned(decodedText) {
 }
 
 async function submitAttendancePayload(sessionId, windowVal, hashVal) {
+  await sendMarkAttendanceRequest({
+    sessionId: sessionId,
+    window: windowVal,
+    hash: hashVal
+  }, sessionId);
+}
+
+async function submitPinAttendance(pin) {
+  await sendMarkAttendanceRequest({
+    pin: pin
+  }, null);
+}
+
+async function sendMarkAttendanceRequest(extraFields, fallbackSessionId) {
   const roll = localStorage.getItem("STUDENT_ROLL");
   const name = localStorage.getItem("STUDENT_NAME") || `Roll ${roll}`;
 
@@ -435,16 +481,13 @@ async function submitAttendancePayload(sessionId, windowVal, hashVal) {
 
   showProcessing();
 
-  const payload = {
+  const payload = Object.assign({
     action: "markAttendance",
-    sessionId: sessionId,
-    window: windowVal,
-    hash: hashVal,
     rollNumber: roll,
     studentName: name,
     deviceId: currentDeviceId,
     hardwareId: currentHardwareId
-  };
+  }, extraFields);
 
   try {
     const response = await fetch(BACKEND_URL, {
@@ -457,8 +500,8 @@ async function submitAttendancePayload(sessionId, windowVal, hashVal) {
 
     if (result.success) {
       if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
-      // Attach sessionId if missing in response for storage locking
-      if (!result.sessionId) result.sessionId = sessionId;
+      if (pinInput) pinInput.value = "";
+      if (!result.sessionId && fallbackSessionId) result.sessionId = fallbackSessionId;
       showSuccess(result);
     } else {
       if (navigator.vibrate) navigator.vibrate([250]);
