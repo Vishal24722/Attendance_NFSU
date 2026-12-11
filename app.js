@@ -9,8 +9,8 @@
 
 const BACKEND_URL = "https://script.google.com/macros/s/AKfycbzRau2SYCTdz-ZVORKM5neTShBJZ9Oh0CUbvA14wYCXb7UIdSTsYM7zYKegX3QCle1o/exec";
 
-// Master Roster of 46 NFSU Students
-const ROSTER = [
+// Default fallback roster of 46 NFSU Students (overridden automatically from backend ?action=getRoster)
+const DEFAULT_ROSTER = [
   { roll: 1,  eno: "4001", name: "ROHIT GUPTA" },
   { roll: 2,  eno: "4002", name: "VISHAL KUMAR" },
   { roll: 3,  eno: "4003", name: "INDRANIL DEBNATH" },
@@ -59,6 +59,21 @@ const ROSTER = [
   { roll: 46, eno: "4046", name: "TANVI RAJENDRA JOG" },
   { roll: 47, eno: "4047", name: "LAVANYA VIVEKANAND BHONSLE" }
 ];
+
+const ROSTER_CACHE_KEY = "CACHED_ROSTER_JSON";
+let ROSTER = loadInitialRoster();
+let rosterChangeListenerBound = false;
+
+function loadInitialRoster() {
+  try {
+    const raw = localStorage.getItem(ROSTER_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (e) {}
+  return DEFAULT_ROSTER.slice();
+}
 
 // DOM Elements
 const editProfileBtn = document.getElementById("editProfileBtn");
@@ -124,6 +139,7 @@ function initApp() {
   try { initDeviceFingerprint(); } catch (e) { console.error("Fingerprint init error:", e); }
   try { loadSavedProfile(); } catch (e) { console.error("Profile init error:", e); }
   try { checkForUrlTokens(); } catch (e) { console.error("Token check error:", e); }
+  refreshRosterFromBackend();
   try {
     if (navigator.permissions && navigator.permissions.query) {
       navigator.permissions.query({ name: "geolocation" }).then((status) => {
@@ -141,22 +157,64 @@ if (document.readyState === "loading") {
   initApp();
 }
 
-function initRosterDropdown() {
+function formatDefaultEno(rollNum) {
+  return String(4000 + (parseInt(rollNum, 10) || 0));
+}
+
+function populateRosterDropdownOptions() {
+  const prevVal = inputRoll.value;
   inputRoll.innerHTML = '<option value="">Select your roll number...</option>';
   ROSTER.forEach(s => {
     const pad = s.roll < 10 ? "0" + s.roll : s.roll;
+    const enoLabel = s.eno || formatDefaultEno(s.roll);
     const opt = document.createElement("option");
     opt.value = s.roll;
-    opt.textContent = `Roll #${pad} — ${s.name} (${s.eno})`;
+    opt.textContent = `Roll #${pad} — ${s.name} (${enoLabel})`;
     inputRoll.appendChild(opt);
   });
+  if (prevVal) {
+    inputRoll.value = prevVal;
+  }
+}
 
-  inputRoll.addEventListener("change", () => {
-    const selected = ROSTER.find(s => s.roll === parseInt(inputRoll.value, 10));
-    if (selected && !inputName.value) {
-      inputName.value = selected.name;
+function initRosterDropdown() {
+  populateRosterDropdownOptions();
+  if (!rosterChangeListenerBound) {
+    rosterChangeListenerBound = true;
+    inputRoll.addEventListener("change", () => {
+      const selected = ROSTER.find(s => s.roll === parseInt(inputRoll.value, 10));
+      if (selected && !inputName.value) {
+        inputName.value = selected.name;
+      }
+    });
+  }
+}
+
+async function refreshRosterFromBackend() {
+  if (typeof fetch !== "function") return;
+  try {
+    const resp = await fetch(`${BACKEND_URL}?action=getRoster&_t=${Date.now()}`);
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (data && data.success && Array.isArray(data.roster) && data.roster.length > 0) {
+      ROSTER = data.roster
+        .map(s => ({
+          roll: parseInt(s.roll, 10),
+          eno: s.eno || formatDefaultEno(s.roll),
+          fullId: s.fullId || ("25042300" + (s.eno || formatDefaultEno(s.roll))),
+          name: String(s.name || ("Student " + s.roll)).trim()
+        }))
+        .filter(s => !isNaN(s.roll) && s.roll > 0)
+        .sort((a, b) => a.roll - b.roll);
+      try {
+        localStorage.setItem(ROSTER_CACHE_KEY, JSON.stringify(ROSTER));
+      } catch (e) {}
+      populateRosterDropdownOptions();
+      loadSavedProfile();
     }
-  });
+  } catch (e) {
+    // Non-blocking fallback to cached/default roster if offline
+  }
 }
 
 /**
@@ -248,10 +306,11 @@ function loadSavedProfile() {
   if (savedRoll && savedName) {
     const rInt = parseInt(savedRoll, 10);
     const item = ROSTER.find(s => s.roll === rInt);
-    const eno = item ? item.eno : ("40" + (rInt < 10 ? "0" + rInt : rInt));
+    const eno = item ? item.eno : formatDefaultEno(rInt);
+    const fullId = (item && item.fullId) ? item.fullId : `25042300${eno}`;
     displayRoll.textContent = `#${rInt < 10 ? '0' + rInt : rInt}`;
-    displayName.textContent = savedName;
-    if (displayFullId) displayFullId.textContent = `E.NO: ${eno} • 25042300${eno}`;
+    displayName.textContent = (item && item.name) ? item.name : savedName;
+    if (displayFullId) displayFullId.textContent = `E.NO: ${eno} • ${fullId}`;
     inputRoll.value = savedRoll;
     inputName.value = savedName;
     profileDisplay.classList.remove("hidden");
