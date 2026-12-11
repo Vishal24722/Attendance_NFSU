@@ -114,12 +114,25 @@ let pendingToken = null; // Stores { sid, w, h } if student needs to pick roll f
 let pendingPin = null;   // Stores 4-digit PIN if student needs to pick roll first
 let activeTab = "scan";
 
+const LOCATION_CACHE_TTL_MS = 45000;
+let cachedStudentLocation = null;
+let inFlightLocationPromise = null;
+
 function initApp() {
   setupEventListeners();
   try { initRosterDropdown(); } catch (e) { console.error("Roster init error:", e); }
   try { initDeviceFingerprint(); } catch (e) { console.error("Fingerprint init error:", e); }
   try { loadSavedProfile(); } catch (e) { console.error("Profile init error:", e); }
   try { checkForUrlTokens(); } catch (e) { console.error("Token check error:", e); }
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: "geolocation" }).then((status) => {
+        if (status && status.state === "granted") {
+          warmUpStudentLocation();
+        }
+      }).catch(() => {});
+    }
+  } catch (e) {}
 }
 
 if (document.readyState === "loading") {
@@ -299,6 +312,9 @@ function setupEventListeners() {
   });
 
   if (pinInput) {
+    pinInput.addEventListener("focus", () => {
+      warmUpStudentLocation();
+    });
     pinInput.addEventListener("input", () => {
       pinInput.value = pinInput.value.replace(/\D/g, "").slice(0, 4);
     });
@@ -324,7 +340,10 @@ function setupEventListeners() {
     });
   }
 
-  startScanBtn.addEventListener("click", startCameraScanner);
+  startScanBtn.addEventListener("click", () => {
+    warmUpStudentLocation();
+    startCameraScanner();
+  });
   stopScanBtn.addEventListener("click", stopCameraScanner);
   if (scanAgainBtn) {
     scanAgainBtn.addEventListener("click", resetToScanner);
@@ -457,7 +476,7 @@ async function submitPinAttendance(pin) {
   }, null);
 }
 
-function getStudentLocation() {
+function fetchFreshStudentLocation(timeoutMs = 4500) {
   return new Promise((resolve) => {
     if (!navigator || !navigator.geolocation) {
       resolve({ locationStatus: "unavailable" });
@@ -470,7 +489,7 @@ function getStudentLocation() {
         resolve(val);
       }
     };
-    const timer = setTimeout(() => done({ locationStatus: "timeout" }), 4500);
+    const timer = setTimeout(() => done({ locationStatus: "timeout" }), timeoutMs);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         clearTimeout(timer);
@@ -487,9 +506,33 @@ function getStudentLocation() {
           locationStatus: err && err.code === 1 ? "denied" : "unavailable"
         });
       },
-      { enableHighAccuracy: true, timeout: 4000, maximumAge: 10000 }
+      { enableHighAccuracy: true, timeout: Math.max(1000, timeoutMs - 500), maximumAge: 10000 }
     );
   });
+}
+
+function warmUpStudentLocation() {
+  if (cachedStudentLocation && (Date.now() - cachedStudentLocation.timestamp) < LOCATION_CACHE_TTL_MS) {
+    return Promise.resolve(cachedStudentLocation.value);
+  }
+  if (inFlightLocationPromise) {
+    return inFlightLocationPromise;
+  }
+  inFlightLocationPromise = fetchFreshStudentLocation(4500).then((res) => {
+    if (res && res.locationStatus === "ok") {
+      cachedStudentLocation = { value: res, timestamp: Date.now() };
+    }
+    inFlightLocationPromise = null;
+    return res;
+  }).catch(() => {
+    inFlightLocationPromise = null;
+    return { locationStatus: "unavailable" };
+  });
+  return inFlightLocationPromise;
+}
+
+function getStudentLocation() {
+  return warmUpStudentLocation();
 }
 
 function sleep(ms) {
